@@ -90,6 +90,70 @@ def test_launch_uses_systemd_without_shell(recorder, workspace, monkeypatch, tmp
     assert_no_shell(recorder)
 
 
+def test_disabled_launch_starts_the_unit_and_waits_for_its_window(recorder, monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "BIN_DIR", tmp_path)
+    (tmp_path / "sculptforge").write_text("")
+    monkeypatch.setattr(server, "unit_state", lambda spec: "inactive")
+    seen = {}
+
+    def spy(spec, timeout=5.0):
+        seen["timeout"] = timeout
+        seen["cls"] = spec.window_class
+        return True
+
+    monkeypatch.setattr(server, "raise_window", spy)
+    result = server.session_launch("sculptforge")
+    assert result == {"ok": True, "app": "sculptforge", "port": None, "raised": True}
+    assert [c[0] for c in recorder.calls] == [["systemctl", "start", "creative-app@sculptforge.service"]]
+    assert seen == {"timeout": server.LAUNCH_TIMEOUT, "cls": "sculptforge"}
+    assert_no_shell(recorder)
+
+
+def test_disabled_launch_does_not_restart_an_active_unit(recorder, monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "BIN_DIR", tmp_path)
+    (tmp_path / "sculptforge").write_text("")
+    monkeypatch.setattr(server, "unit_state", lambda spec: "active")
+    monkeypatch.setattr(server, "raise_window", lambda spec, timeout=5.0: True)
+    result = server.session_launch("sculptforge")
+    assert result == {"ok": True, "app": "sculptforge", "port": None, "raised": True}
+    assert recorder.calls == []
+
+
+def test_disabled_launch_fails_when_the_window_never_appears(recorder, monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "BIN_DIR", tmp_path)
+    (tmp_path / "sculptforge").write_text("")
+    monkeypatch.setattr(server, "unit_state", lambda spec: "inactive")
+    monkeypatch.setattr(server, "raise_window", lambda spec, timeout=5.0: False)
+    result = server.session_launch("sculptforge")
+    assert result == {"ok": False, "error": "sculptforge started but no window appeared"}
+    assert recorder.calls[0][0] == ["systemctl", "start", "creative-app@sculptforge.service"]
+
+
+def test_disabled_launch_refuses_a_file_over_the_control_channel(recorder, monkeypatch, tmp_path, workspace):
+    monkeypatch.setattr(server, "BIN_DIR", tmp_path)
+    (tmp_path / "sculptforge").write_text("")
+    result = server.session_launch("sculptforge", "docs/a.docx")
+    assert result == {"ok": False, "error": "sculptforge does not support opening files over the control channel"}
+    assert recorder.calls == []
+
+
+def test_disabled_app_has_no_json_lines_control_channel(recorder):
+    result = server.app_command("sculptforge", "doc.open")
+    assert result == {
+        "ok": False,
+        "error": "sculptforge has no JSON-lines control channel; use app_cli('sculptforge', ...) or its native MCP",
+    }
+    assert server.app_control("sculptforge", "app.open")["error"] == result["error"]
+    assert recorder.calls == []
+
+
+def test_sculptforge_cli_runs_an_allowed_flag(recorder, workspace):
+    result = server.app_cli("sculptforge", "--schema")
+    assert result["ok"] is True
+    assert recorder.calls[0][0][:2] == [str(server.BIN_DIR / "sculptforge-cli"), "--schema"]
+    assert_no_shell(recorder)
+
+
 def test_launch_of_missing_binary_fails(recorder, workspace, monkeypatch, tmp_path):
     monkeypatch.setattr(server, "BIN_DIR", tmp_path)
     result = server.session_launch("gridcraft")

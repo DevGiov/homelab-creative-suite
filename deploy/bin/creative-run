@@ -27,6 +27,8 @@ case "${AUTH:-none}" in
         : "${CONTROL_FILE:?$app: CONTROL_FILE is not set}"
         args+=(--control "$CONTROL_FILE")
         ;;
+    disabled) # SculptForge: no control channel; the GUI is launched with APP_ARGS only
+        ;;
     *)
         echo "creative-run: $app: unknown AUTH=${AUTH}" >&2
         exit 64

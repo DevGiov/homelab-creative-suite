@@ -4,10 +4,10 @@ import server
 from server import load_apps, parse_env_file
 
 ALL_APPS = {"deckcraft", "wordcraft", "gridcraft", "photocraft", "vectorcraft", "cadcraft", "soundcraft",
-            "designcraft", "pdfcraft", "lightcraft", "filmcraft", "effectcraft", "solidcraft"}
+            "designcraft", "pdfcraft", "lightcraft", "filmcraft", "effectcraft", "solidcraft", "sculptforge"}
 
 
-def test_repo_registry_declares_all_thirteen_apps_on_distinct_ports():
+def test_repo_registry_declares_all_fourteen_apps_on_distinct_ports():
     apps = server.APPS
     assert set(apps) == ALL_APPS
     ports = [a.port for a in apps.values() if a.port is not None]
@@ -63,6 +63,22 @@ def test_missing_port_is_an_error(tmp_path):
     (tmp_path / "bad.env").write_text("CLI_ACTIONS=info\n")
     with pytest.raises(ValueError, match="CONTROL_PORT"):
         load_apps(tmp_path)
+
+
+def test_disabled_auth_may_omit_the_control_port(tmp_path):
+    (tmp_path / "sculptforge.env").write_text('AUTH=disabled\nLABEL=SculptForge\nCLI_ACTIONS="-c --list"\n')
+    app = load_apps(tmp_path)["sculptforge"]
+    assert app.auth == "disabled"
+    assert app.port is None
+    assert app.cli_actions == frozenset({"-c", "--list"})
+
+
+def test_repo_sculptforge_env_is_disabled_without_a_port():
+    app = server.APPS["sculptforge"]
+    assert (app.auth, app.port, app.label, app.category) == ("disabled", None, "SculptForge", "Grafica")
+    assert app.cli_actions == frozenset({"-c", "--list", "--schema"})
+    assert app.window_class == "sculptforge"
+    assert app.app_id == "sculptforge"
 
 
 def test_tool_schemas_expose_real_parameters():

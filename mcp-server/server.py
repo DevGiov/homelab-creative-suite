@@ -6,7 +6,8 @@ Exposes the Creative Suite apps running on the virtual display :0 of the worksta
 over Streamable HTTP (/mcp) and SSE (/sse) on port 7900.
 
 Apps are declared in deploy/apps/<app>.env (shared with creative-app@.service).
-Running apps are driven through their loopback JSON-lines control channel;
+Running apps are driven through their loopback JSON-lines control channel
+(apps with AUTH=disabled have none; use their CLI or native MCP);
 headless operations go through the app's CLI. No call ever goes through a shell.
 """
 
@@ -54,7 +55,7 @@ class BridgeError(Exception):
 # --- App registry --------------------------------------------------------------------------
 
 
-AUTH_MODES = ("none", "token-file", "control-file")
+AUTH_MODES = ("none", "token-file", "control-file", "disabled")
 AUTH_STYLES = ("handshake", "request")
 EXEC_METHODS = ("engine.execute", "ui.command")
 PATH_MODES = ("absolute", "workspace-relative")
@@ -68,7 +69,7 @@ class AppSpec:
     open_method: str
     label: str = ""
     category: str = ""
-    auth: str = "none"  # none | token-file (PhotoCraft) | control-file (PdfCraft)
+    auth: str = "none"  # none | token-file (PhotoCraft) | control-file (PdfCraft) | disabled (SculptForge)
     auth_style: str = "handshake"  # handshake: `auth` first line | request: `token` on every request (CADCraft)
     token_file: Path | None = None
     control_file: Path | None = None
@@ -106,7 +107,7 @@ def spec_from_env(name: str, env: dict[str, str]) -> AppSpec:
         raise ValueError(f"{name}: AUTH=token-file needs TOKEN_FILE")
     if auth == "control-file" and not env.get("CONTROL_FILE"):
         raise ValueError(f"{name}: AUTH=control-file needs CONTROL_FILE")
-    if auth != "control-file" and not env.get("CONTROL_PORT"):
+    if auth not in ("control-file", "disabled") and not env.get("CONTROL_PORT"):
         raise ValueError(f"{name}: CONTROL_PORT is required")
     return AppSpec(
         name=name,
@@ -220,6 +221,8 @@ def read_control_file(app: AppSpec) -> tuple[int, str]:
 
 def app_endpoint(app: AppSpec) -> tuple[int, str | None]:
     """(port, token or None) to reach `app`'s control channel."""
+    if app.auth == "disabled":
+        raise BridgeError(f"{app.name} has no JSON-lines control channel; use app_cli({app.name!r}, ...) or its native MCP")
     if app.auth == "control-file":
         return read_control_file(app)
     if app.auth == "token-file":
@@ -277,8 +280,7 @@ def control_call(app: AppSpec, method: str, params: dict[str, Any] | None = None
         with socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
             reader = sock.makefile("r", encoding="utf-8")
             if token is not None and app.auth_style == "handshake":
-                auth_params = {"key": token} if app.name == "wordcraft" else {"token": token}
-                sock.sendall(line("auth", "auth", auth_params).encode())
+                sock.sendall(line("auth", "auth", {"token": token}).encode())
                 hello = reader.readline()
                 if not hello:
                     raise BridgeError(f"{app.name} closed the connection during authentication")
@@ -495,11 +497,28 @@ def app_cli(app: str, action: str, args: list[str] | None = None) -> dict[str, A
 @mcp.tool()
 @bridged
 def session_launch(app: str, file_path: str | None = None) -> dict[str, Any]:
-    """Start an app on the virtual desktop (systemd unit) and optionally open a /workspace file in it."""
+    """Start an app on the virtual desktop (systemd unit) and optionally open a /workspace file in it.
+
+    AUTH=disabled apps have no control channel: the unit is started, its window is raised, and a file
+    path is refused.
+    """
     spec = get_app(app)
     target = resolve_workspace_path(file_path) if file_path else None
     if not spec.gui_bin.exists():
         raise BridgeError(f"{app} is not installed on this workstation")
+    if spec.auth == "disabled":
+        if target:
+            raise BridgeError(f"{app} does not support opening files over the control channel")
+        if unit_state(spec) != "active":
+            res = systemctl("start", spec.unit)
+            if res.returncode != 0:
+                raise BridgeError(f"cannot start {spec.unit}: {res.stderr.strip()}")
+            raised = raise_window(spec, timeout=LAUNCH_TIMEOUT)
+            if not raised:
+                raise BridgeError(f"{app} started but no window appeared")
+        else:
+            raised = raise_window(spec)
+        return {"ok": True, "app": app, "port": None, "raised": raised}
     if not port_is_open(spec):
         res = systemctl("start", spec.unit)
         if res.returncode != 0:

@@ -60,6 +60,33 @@ def test_icon_is_taken_from_the_app_sources_when_present(three, tmp_path):
     assert apps["photocraft"]["icon"] is None
 
 
+def test_icon_path_is_used_even_when_there_is_no_icons_root(tmp_path):
+    apps_dir, bins = tmp_path / "apps", tmp_path / "bin"
+    apps_dir.mkdir()
+    bins.mkdir()
+    icon = tmp_path / "org.sculptforge.SculptForge.png"
+    icon.write_bytes(b"png")
+    (apps_dir / "sculptforge.env").write_text(
+        f"LABEL=SculptForge\nCATEGORY=Grafica\nAPP_ID=sculptforge\nICON_PATH={icon}\n"
+    )
+    (bins / "sculptforge").write_text("")
+    app = gen.installed_apps(apps_dir, bins, None)[0]
+    assert app["icon"] == str(icon)
+    assert app["window_class"] == "sculptforge"
+    assert f"Icon={icon}" in gen.desktop_file(app)
+
+
+def test_missing_icon_path_falls_back_to_nothing_without_sources(tmp_path):
+    apps_dir, bins = tmp_path / "apps", tmp_path / "bin"
+    apps_dir.mkdir()
+    bins.mkdir()
+    (apps_dir / "sculptforge.env").write_text(
+        "LABEL=SculptForge\nAPP_ID=sculptforge\nICON_PATH=/no/such/sculptforge.png\n"
+    )
+    (bins / "sculptforge").write_text("")
+    assert gen.installed_apps(apps_dir, bins, None)[0]["icon"] is None
+
+
 def test_app_id_and_icon_dir_override_the_defaults(tmp_path):
     apps_dir, bins = tmp_path / "apps", tmp_path / "bin"
     apps_dir.mkdir()
@@ -161,6 +188,9 @@ def test_repo_registry_produces_one_entry_per_app_in_three_categories(tmp_path):
     for env in (DEPLOY / "apps").glob("*.env"):
         (bins / env.stem).write_text("")
     apps = gen.installed_apps(DEPLOY / "apps", bins)
-    assert len(apps) == 13
-    assert {k: len(v) for k, v in gen.by_category(apps).items()} == {"Documenti": 4, "Grafica": 6, "Audio e video": 3}
-    assert len({a["label"] for a in apps}) == 13
+    assert len(apps) == 14
+    assert {k: len(v) for k, v in gen.by_category(apps).items()} == {"Documenti": 4, "Grafica": 7, "Audio e video": 3}
+    assert len({a["label"] for a in apps}) == 14
+    sculpt = next(a for a in apps if a["name"] == "sculptforge")
+    assert (sculpt["label"], sculpt["category"], sculpt["window_class"]) == ("SculptForge", "Grafica", "sculptforge")
+    assert "sculptforge" in gen.CLASS_GLOBS

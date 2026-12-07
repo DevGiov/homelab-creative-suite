@@ -73,6 +73,44 @@ def test_control_file_app_gets_the_file_not_a_port(fake_bin):
     assert argv(res) == ["--control", "/run/p.control"]
 
 
+def test_disabled_auth_launches_with_no_control_arguments(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    app = bin_dir / "sculptforge"
+    app.write_text("#!/bin/sh\nprintf '%s\\n' \"$#\"\n")
+    app.chmod(0o755)
+    res = run(bin_dir, "sculptforge", AUTH="disabled")
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == "0\n"
+
+
+def test_disabled_auth_still_forwards_app_args(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    app = bin_dir / "sculptforge"
+    app.write_text("#!/bin/sh\nprintf '%s\\n' \"$*\"\n")
+    app.chmod(0o755)
+    res = run(bin_dir, "sculptforge", AUTH="disabled", APP_ARGS="--fullscreen")
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == "--fullscreen\n"
+
+
+def test_sculptforge_env_launches_without_a_control_channel(tmp_path):
+    from appenv import parse_env_file
+
+    env = parse_env_file((DEPLOY / "apps" / "sculptforge.env").read_text())
+    assert env["AUTH"] == "disabled"
+    assert "CONTROL_PORT" not in env
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    app = bin_dir / "sculptforge"
+    app.write_text("#!/bin/sh\nprintf '%s\\n' \"$#\"\n")
+    app.chmod(0o755)
+    res = run(bin_dir, "sculptforge", **env)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == "0\n"
+
+
 def test_environment_is_passed_through_to_the_app(fake_bin):
     res = run(fake_bin, "deckcraft", CONTROL_PORT="1", LP_NUM_THREADS="3")
     assert json.loads(res.stdout)["lp"] == "3"
@@ -103,4 +141,8 @@ def test_every_registry_file_builds_a_command_line(fake_bin, tmp_path):
         (fake_bin / app).chmod(0o755)
         res = run(fake_bin, app, **env)
         assert res.returncode == 0, f"{app}: {res.stderr}"
-        assert argv(res)[0] == "--control", app
+        got = argv(res)
+        if env.get("AUTH") == "disabled":
+            assert "--control" not in got, app
+        else:
+            assert got[0] == "--control", app

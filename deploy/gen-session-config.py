@@ -22,7 +22,7 @@ from appenv import load_envs, sort_key, window_class
 OPEN = "/usr/local/bin/creative-open"
 RC_NS = "http://openbox.org/3.4/rc"
 MENU_NS = "http://openbox.org/3.4/menu"
-CLASS_GLOBS = ("ai.storyteller.*", "io.tangencylabs.*")
+CLASS_GLOBS = ("ai.storyteller.*", "io.tangencylabs.*", "sculptforge")
 ICON_DIR = "assets/app-icon/hicolor"
 MENU_SHORTCUT = "C-A-space"
 CATEGORY_ICON = {"Documenti": "Office", "Grafica": "Graphics", "Audio e video": "AudioVideo"}
@@ -46,7 +46,9 @@ def installed_apps(apps_dir: Path, bin_dir: Path, icons_root: Path | None = None
 
 
 def find_icon(icons_root: Path | None, name: str, env: dict[str, str]) -> str | None:
-    """The app's own icon from its source tree, largest size first, if the sources are present."""
+    """The app's own icon: ICON_PATH when that file exists, otherwise the largest png in its source tree."""
+    if env.get("ICON_PATH") and Path(env["ICON_PATH"]).is_file():
+        return env["ICON_PATH"]
     if icons_root is None:
         return None
     base = icons_root / name / env.get("ICON_DIR", ICON_DIR)
