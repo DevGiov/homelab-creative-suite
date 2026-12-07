@@ -79,8 +79,13 @@ def test_launch_rejects_file_outside_workspace_before_starting(recorder, workspa
 
 
 def test_launch_uses_systemd_without_shell(recorder, workspace, monkeypatch, tmp_path):
+    from dataclasses import replace
+
     monkeypatch.setattr(server, "BIN_DIR", tmp_path)
     (tmp_path / "deckcraft").write_text("")
+    tok = tmp_path / "deckcraft.token"
+    tok.write_text("ab" * 32)
+    monkeypatch.setitem(server.APPS, "deckcraft", replace(server.APPS["deckcraft"], token_file=tok))
     ports = iter([False, True])
     monkeypatch.setattr(server, "is_port_open", lambda port, host="127.0.0.1": next(ports, True))
     result = server.session_launch("deckcraft")
