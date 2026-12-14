@@ -1,6 +1,6 @@
 # Agent Instructions — Creative Suite
 
-> **Who may edit this file:** only the user and Claude. Antigravity (agy) must never edit any `AGENTS.md`.
+> **Who may edit this file:** the user and Claude; Antigravity (agy) only with the user's explicit consent for that change. Grok and other agents never edit any `AGENTS.md`: they report proposed changes in their final message.
 
 Deployment and agent bridge for a suite of creative applications: a GPU workstation container that streams them (Sunshine, Moonlight Web), an MCP bridge to drive them (`mcp-server/`), and a second container that serves their browser (WASM) builds (`deploy/web/`).
 
