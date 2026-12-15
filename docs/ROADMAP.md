@@ -3,7 +3,8 @@
 > **Document Status:** Active Execution Plan & Tracking Board  
 > **Target Environment:** Proxmox VE (`DESKTOP-PGMTM0B` - `192.168.1.69`) / CT 144 (`192.168.1.189`)  
 > **Source Specs:** [`OPERATIONAL_PLAN.md`](OPERATIONAL_PLAN.md) · [`STREAMING_ARCHITECTURE.md`](../STREAMING_ARCHITECTURE.md)  
-> **Current Baseline:** v0.4.0 (CT 144 su SSD2, rootfs 64 GB, GPU V100, config versionata in [`deploy/`](../deploy))  
+> **Current Baseline:** 2026-12-07 (13 app `*Craft` + SculptForge sulla workstation, 13 app WASM nel browser; CT 144 su SSD2, rootfs 64 GB, GPU V100, config versionata in [`deploy/`](../deploy))  
+> **Ultima verifica dello stato:** 2026-12-15  
 
 ---
 
@@ -21,6 +22,8 @@
 │ Phase 5: Registrazione MetaMCP & Live Co-Authoring     │ P1       │ Alta     │ CT 107/125  │ 🟢 CORE OK   │
 │ Phase 6: Stabilizzazione (audio, NVENC, sessione, MCP) │ P0       │ Alta     │ deploy/     │ 🟢 CORE OK   │
 │ Phase 7: Launcher e suite completa (12 app)            │ P0       │ Media    │ deploy/     │ 🟢 CORE OK   │
+│ Phase 8: Suite nel browser (WASM)                      │ P1       │ Media    │ deploy/web/ │ ✅ COMPLETATO│
+│ Phase 9: SculptForge e aggiornamento a upstream        │ P1       │ Bassa    │ deploy/     │ 🟢 CORE OK   │
 └────────────────────────────────────────────────────────┴──────────┴──────────┴─────────────┴──────────────┘
 ```
 
@@ -35,9 +38,11 @@ flowchart TD
     P2["✅ Phase 2: Provisioning CT 144 su SSD2"]:::done
     P3["✅ Phase 3: Desktop Headless, Audio & Sunshine"]:::done
     P4["✅ Phase 4: Moonlight-Web-Stream, DNS & NPM"]:::done
-    P5["🟢 Phase 5: MetaMCP & Co-Authoring (homelab-agent in sospeso)"]:::done
+    P5["🟢 Phase 5: MetaMCP & Co-Authoring"]:::done
     P6["✅ Phase 6: Stabilizzazione & deploy versionato"]:::done
     P7["✅ Phase 7: Launcher e 12 app"]:::done
+    P8["✅ Phase 8: Suite nel browser"]:::done
+    P9["🟢 Phase 9: SculptForge e upstream"]:::done
 
     P0 --> P2
     P2 --> P3
@@ -45,6 +50,8 @@ flowchart TD
     P4 --> P5
     P5 --> P6
     P6 --> P7
+    P7 --> P8
+    P8 --> P9
 
     classDef done fill:#2e7d32,stroke:#1b5e20,color:#fff;
     classDef skipped fill:#757575,stroke:#424242,color:#fff;
@@ -154,9 +161,8 @@ flowchart TD
     - Testata la chiamata a `creative-suite__creative_session_status` via MetaMCP Gateway: visualizzazione corretta della finestra `DeckCraft` e porta `7979` attiva.
     - Testata la manipolazione live con `creative-suite__deckcraft_app_command`: inserita forma `roundRect` con testo *"Created via MetaMCP Universal Gateway!"* su slide 2.
     - Testata la cattura con `creative-suite__creative_screenshot`: confermata visivamente la presenza delle modifiche grafiche renderizzate in tempo reale sul virtual display `:0` ad accelerazione GPU.
-  - [ ] **Discovery Dinamica & Ottimizzazioni Specifiche in `homelab-agent` (CT 125) (IN SOSPESO ⏸️)**:
-    - *(Lasciato temporaneamente in sospeso su richiesta esplicita dell'utente, per consentire prima testing approfondito via MetaMCP con altri agent)*.
-    - Da implementare successivamente: registrazione schemi di Rollback Saga LIFO in `tool_catalog.py`, policy profili in `mode_policy.py`, e visual feedback inline in chat.
+  - [x] **Discovery dinamica in `homelab-agent`** (2026-10-28): l'agente registra i server MCP a caldo, con MetaMCP come predefinito, tool attivabili e rischio per tool; la modalità automatica classifica come `light_write` `session_launch`, `app_command` e `app_control`.
+  - [ ] **Ottimizzazioni specifiche in `homelab-agent`**: rollback Saga LIFO per i tool creativi e feedback visivo inline in chat. Non implementate né pianificate nella roadmap dell'agente.
 
 ---
 
@@ -230,3 +236,29 @@ Ogni tool è stato esercitato via MetaMCP con casi d'uso reali; i risultati sono
 - **SoundCraft non "non suonava"**: è una DAW e un progetto vuoto è silenzio. Verificato: importato un WAV (`file.import_audio`) + `transport.play`, il monitor del sink segna −21,7 dB medi mentre suona (silenzio −91 dB). Catena app → ALSA → Pulse → sink Sunshine → Moonlight-web → browser confermata anche dall'ascolto di un tono di prova.
 - **Selettori file ("Apri/Importa/Salva") non funzionavano in nessuna app**: `rfd` usa il portale XDG via D-Bus e nel CT non c'erano né bus di sessione né portale (l'app non mostrava nulla, quindi i file si potevano caricare solo da un agente). Aggiunti `dbus-session.service`, `xdg-desktop-portal` + backend GTK (`portals.conf default=gtk`), `DBUS_SESSION_BUS_ADDRESS` nelle app, segnalibri `/workspace` nel selettore. Verificato con [`deploy/dialog-e2e.py`](../deploy/dialog-e2e.py): Ctrl+O → selettore → percorso → DeckCraft apre `demo.pptx` (2 slide).
 - **Comportamento da sapere**: `rfd::FileDialog` è sincrono, quindi finché il selettore è aperto l'app (e il suo canale di controllo) non risponde; si chiude con Annulla/Invio o Esc.
+
+---
+
+### Phase 8: Suite nel browser, WASM (2026-11-02)
+- [x] [`deploy/web/`](../deploy/web): nginx su un container suo serve i bundle delle release upstream, fissati per versione e SHA-256 in `apps.tsv`; un sottodominio per app e una pagina iniziale, solo rete locale.
+- [x] 13 app `*Craft` pubblicate. ArtCraft esclusa.
+- [x] 2026-12-07: tutti i bundle aggiornati alle ultime release.
+
+---
+
+### Phase 9: SculptForge e aggiornamento a upstream (2026-12-07)
+- [x] **SculptForge 0.16.0** (scultura 3D) dal `.deb` upstream, con `AUTH=disabled`: nessun canale di controllo, solo avvio della GUI e `sculptforge-cli`.
+- [x] Submodule aggiornati a upstream e autenticazione dei canali di controllo adeguata (DeckCraft, EffectCraft, GridCraft).
+- [ ] Documentare SculptForge in [`MCP_TOOLS_GUIDE.md`](../MCP_TOOLS_GUIDE.md).
+
+---
+
+## Stato al 2026-12-15
+
+Controllo dello stato, senza rieseguire smoke test né e2e:
+
+- **Workstation:** 14 app installate; DeckCraft e GridCraft attive, le altre a richiesta. Moonlight Web attivo, Sunshine fermo (avvio a richiesta).
+- **Browser:** 13 app pubblicate, nginx attivo.
+- **Nuove app:** nessuna pianificata.
+
+**Voci aperte:** le due prove manuali dal client Moonlight (Phase 6 e 7), le ottimizzazioni in `homelab-agent` (Phase 5) e la guida MCP per SculptForge (Phase 9).

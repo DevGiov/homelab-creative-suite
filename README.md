@@ -6,7 +6,7 @@ Suite completa di strumenti creativi open-source integrati per l'ecosistema Home
 
 ## 🎨 Applicazioni della Suite
 
-La suite comprende 14 applicativi specializzati:
+La workstation installa 14 app: le 13 `*Craft` in Rust e SculptForge. Tutte si usano dallo stream Moonlight; le 13 `*Craft` anche [nel browser](#-suite-nel-browser-wasm). ArtCraft è nel repository come submodule ma non è ancora installata.
 
 | Applicazione | Equivalente Noti | Descrizione | Directory |
 | :--- | :--- | :--- | :--- |
@@ -23,7 +23,8 @@ La suite comprende 14 applicativi specializzati:
 | **CADCraft**   | AutoCAD         | Disegno tecnico 2D, comandi da riga di comando, snap geometrici, layer. | [`cadcraft/`](./cadcraft) |
 | **SolidCraft** | Fusion 360 / SolidWorks | CAD 3D parametrico: schizzi, estrusioni, booleane, assiemi, STEP/3MF. | [`solidcraft/`](./solidcraft) |
 | **PdfCraft**   | Adobe Acrobat   | Visualizzazione, combinazione, divisione, compilazione e sicurezza PDF. | [`pdfcraft/`](./pdfcraft) |
-| **ArtCraft**   | AI Generative Studio | Staging 2D e 3D, compositing e orchestrazione di modelli di diffusione. | [`artcraft/`](./artcraft) |
+| **SculptForge** | ZBrush | Scultura 3D. Solo sulla workstation, installata dal `.deb` upstream ([`deploy/install-sculptforge.sh`](./deploy/install-sculptforge.sh)). | — |
+| **ArtCraft** (non installata) | AI Generative Studio | Staging 2D e 3D, compositing e orchestrazione di modelli di diffusione. App Tauri/React, fuori dal deploy. | [`artcraft/`](./artcraft) |
 
 ---
 
@@ -41,7 +42,7 @@ Per evitare installazioni locali separate su ogni dispositivo e consentire un pa
 
 ## 🌐 Suite nel Browser (WASM)
 
-Oltre allo streaming, 13 app girano direttamente nel browser del dispositivo: pagina iniziale su `https://apps.<dominio>`, ogni app su `https://<app>.<dominio>` (il dominio è un'impostazione dell'installazione, `WEB_DOMAIN`). Pensata per la sola rete locale, non per Internet.
+Oltre allo streaming, le 13 app `*Craft` girano direttamente nel browser del dispositivo: pagina iniziale su `https://apps.<dominio>`, ogni app su `https://<app>.<dominio>` (il dominio è un'impostazione dell'installazione, `WEB_DOMAIN`). Pensata per la sola rete locale, non per Internet.
 
 | | Moonlight | WASM |
 | :--- | :--- | :--- |
@@ -50,7 +51,7 @@ Oltre allo streaming, 13 app girano direttamente nel browser del dispositivo: pa
 | **Agenti MCP** | Sì | No: il bridge usa TCP, che il browser non può esporre |
 | **Funzioni** | Complete | Ridotte per alcune app (note sulla pagina iniziale) |
 
-Il deploy è in [`deploy/web/`](./deploy/web): nginx, su un container suo, serve i bundle delle release upstream, fissati per versione e SHA-256 in `apps.tsv`. Ogni app ha il suo sottodominio perché usano gli stessi nomi in `localStorage` e OPFS. Le versioni seguono le release, quindi possono restare indietro rispetto alle app native, fissate a commit più recenti. ArtCraft non è inclusa.
+Il deploy è in [`deploy/web/`](./deploy/web): nginx, su un container suo, serve i bundle delle release upstream, fissati per versione e SHA-256 in `apps.tsv`. Ogni app ha il suo sottodominio perché usano gli stessi nomi in `localStorage` e OPFS. Le versioni seguono le release, quindi possono restare indietro rispetto alle app native, fissate a commit più recenti. SculptForge e ArtCraft non sono incluse.
 
 ---
 
@@ -82,6 +83,7 @@ App gestite dal bridge (una per file in [`deploy/apps/`](./deploy/apps), che è 
 | Grafica | PhotoCraft (7878) | token in un file, percorsi relativi a `/workspace` |
 | Grafica | VectorCraft (7980), DesignCraft (7984), LightCraft (7985) | JSON-lines su loopback |
 | Grafica | CADCraft (7982), SolidCraft (7988) | token in un file scritto dall'app, inviato in ogni richiesta |
+| Grafica | SculptForge | nessuno: solo avvio della GUI e CLI (`app_cli`), senza apertura di file da `session_launch` |
 | Audio e video | SoundCraft (7801), EffectCraft (7987) | JSON-lines su loopback |
 | Audio e video | FilmCraft (7986) | token generato da `creative-run` a ogni avvio, inviato in ogni richiesta |
 
@@ -132,7 +134,7 @@ creative_suite/
 ├── soundcraft/               # DAW audio in Rust
 ├── vectorcraft/              # Grafica vettoriale in Rust
 ├── wordcraft/                # Word processor in Rust
-├── README.md                 # Questo file
+├── README.md                 # Questo file (SculptForge non ha una directory: è un .deb)
 ├── MCP_TOOLS_GUIDE.md        # Guida d'uso dei tool MCP per gli agenti AI
 └── STREAMING_ARCHITECTURE.md # Documentazione tecnica dettagliata su Sunshine e Moonlight
 ```
